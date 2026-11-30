@@ -74,6 +74,19 @@
         .t-tl-opp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .t-tl-res { font-family: var(--font-score); font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .t-tl-res.win { color: var(--pos); } .t-tl-res.loss { color: var(--neg); }
+        /* 日程の強さ（相手の勝率）: ここまで（対戦当時）とここから（今の成績） */
+        .t-sos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; }
+        .t-sos[hidden] { display: none; }
+        .t-sos-c { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-items: center; }
+        .t-sos-c .k { grid-column: 1 / -1; font-size: 10px; color: var(--muted); font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
+        .t-sos-c b { font-family: var(--font-score); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
+        .t-sos-c b.neg { color: var(--neg); } .t-sos-c b.pos { color: var(--pos); }
+        .t-sos-c .sub { font-size: 11px; color: var(--muted); line-height: 1.35; }
+        .t-sos-bar { grid-column: 1 / -1; position: relative; height: 6px; background: var(--surface2); border-radius: 3px; margin-top: 4px; }
+        .t-sos-bar i { position: absolute; top: -2px; width: 3px; height: 10px; border-radius: 2px; background: var(--text); }
+        .t-sos-bar::after { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 12px; background: var(--muted); }
+        .t-sos-ax { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 9.5px; color: var(--muted); }
+        .t-tl-rec { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
         .t-tl-info { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
         .t-tl-info .pos { color: var(--pos); } .t-tl-info .neg { color: var(--neg); }
         .t-tl-now { position: relative; border-top: 2px solid var(--accent); margin: 14px 0 10px; }
@@ -83,6 +96,7 @@
     </style>
 </head>
 <body class="theme-broadcast">
+
 
 <header>
     <a class="site-logo" href="../games/">NBA <em>Daily</em></a>
@@ -119,6 +133,8 @@
 
                 <!-- 主な指標とリーグ順位（teams.js の leagueStats。Teams ページと同じ取得） -->
                 <div class="t-ranks" id="t-ranks" hidden></div>
+                <!-- 日程の強さ（assets/sos.js。日程と順位だけで計算） -->
+                <div class="t-sos" id="t-sos" hidden></div>
 
                 <!-- ページ内の目次。データがなくて出ないセクションのリンクは hidden にする -->
                 <nav class="secnav" id="t-secnav" aria-label="Sections">
@@ -185,7 +201,7 @@
                         </div>
                     </div>
                     <div id="t-schedule-wrap"><div class="msg">Loading<span class="spinner"></span></div></div>
-                    <p class="adv-note"><span data-ja="結果は試合ページへ。予定の試合には相手の NET（100ポゼッションあたりの得失点差。ESPN の推定ポゼッション）と連戦（B2B）の印を付けています。時刻は日本時間。">Results link to the game page. Upcoming games show the opponent's NET (per 100 poss., ESPN estimated possessions) and back-to-backs (B2B). Times are JST.</span></p>
+                    <p class="adv-note"><span data-ja="結果は試合ページへ。相手の横の数字は対戦当時（試合前）の成績（予定の試合は今の成績）。予定の試合には相手の NET（100ポゼッションあたりの得失点差。ESPN の推定ポゼッション）と連戦（B2B）の印を付けています。時刻は日本時間。">Results link to the game page. The number after the opponent is their record before that game (upcoming: current record). Upcoming games also show the opponent's NET (per 100 poss., ESPN estimated possessions) and back-to-backs (B2B). Times are JST.</span></p>
                 </div>
 
                 <!-- Injuries -->
@@ -220,6 +236,7 @@
 <script src="../assets/teams.js?v=2026111301"></script>
 <script src="../assets/stats.js?v=2026112002"></script>
 <script src="../assets/ui.js?v=2026112401"></script>
+<script src="../assets/sos.js?v=2026113001"></script>
 <script src="../assets/advanced.js?v=2026111603"></script>
 <script src="../assets/assist-map.js?v=2026111301"></script>
 <script>
@@ -665,6 +682,13 @@ async function loadTeamScheduleFull(teamId) {
             }
         }
 
+        // 相手の成績: 終わった試合は対戦当時（試合前）、これからの試合は今の成績（assets/sos.js）
+        const sosGames = NBA.sos.games(data, teamId);
+        const sosBy = Object.fromEntries(sosGames.map(x => [x.eventId, x]));
+        const cur = NBA.sos.records(await NBA.api.standings().catch(() => null));
+        games.forEach(g => { const x = sosBy[g.eventId]; g.oppRec = x ? (x.done ? x.pre : cur[x.oppId]) : null; });
+        renderSos(NBA.sos.summary(sosGames, cur));
+
         // Ascending order (chronological)
         games.sort((a, b) => new Date(a.date) - new Date(b.date));
         renderNext(games);
@@ -704,7 +728,8 @@ function renderTimeline(games, wrap, league) {
     const nowLine = `<div class="t-tl-now"><span>TODAY ${today.getUTCMonth() + 1}/${today.getUTCDate()}</span></div>`;
 
     const row = g => {
-        const opp = `${g.atVs} ${esc(g.opponent)}`;
+        const rec = g.oppRec ? `<span class="t-tl-rec" title="${tlDone(g) ? 'Opponent record before this game\n対戦当時（試合前）の相手の成績' : 'Opponent record now\n相手の今の成績'}">${g.oppRec.w}-${g.oppRec.l}</span>` : '';
+        const opp = `${g.atVs} ${esc(g.opponent)}${rec}`;
         let right;
         if (g.isLive) {
             right = `<span class="t-tl-res"><span class="t-sched-live-badge"><span class="t-sched-live-dot"></span>LIVE${g.scoreStr ? ' ' + esc(g.scoreStr) : ''}</span></span>`;
@@ -748,6 +773,28 @@ function renderTimeline(games, wrap, league) {
         document.querySelectorAll('#t-tl-filter button').forEach(x => x.classList.toggle('active', x === b));
         draw(b.dataset.f);
     };
+}
+
+/* ─── 日程の強さ: 相手の勝率（ここまで = 対戦当時、ここから = 今の成績）。.500 より上なら強い相手が多い ─── */
+function renderSos({ played, left }) {
+    const el = document.getElementById('t-sos');
+    const card = (k, x, sub, title, ja) => {
+        if (x.pct == null) return `<div class="t-sos-c"><span class="k">${k}</span><b>-</b><span class="sub">${sub}</span></div>`;
+        const cls = x.pct >= .52 ? 'neg' : x.pct <= .48 ? 'pos' : '';
+        // 棒: .350〜.650 の範囲で、真ん中の線が .500
+        const pos = Math.max(0, Math.min(100, (x.pct - .35) / .3 * 100));
+        return `<div class="t-sos-c" title="${esc(title)}">
+            <span class="k" data-ja="${esc(ja)}">${k}</span>
+            <b class="${cls}">${NBA.sos.fmt(x.pct)}</b><span class="sub">${sub}</span>
+            <div class="t-sos-bar"><i style="left:calc(${pos.toFixed(1)}% - 1px)"></i></div>
+            <div class="t-sos-ax"><span>weaker</span><span>.500</span><span>tougher</span></div>
+        </div>`;
+    };
+    el.innerHTML = card('Opp Win% · Played', played, `${played.n} games · record at game time<br>excl. games vs this team`,
+            `Opponents' combined record before each game: ${played.w}-${played.l}`, 'ここまでの相手の勝率（対戦当時の成績を足したもの。このチームとの対戦分は除く）')
+        + card('Opp Win% · Remaining', left, `${left.n} games · current records<br>excl. games vs this team`,
+            `Remaining opponents' combined current record: ${left.w}-${left.l}`, 'ここからの相手の勝率（今の成績を足したもの。このチームとの対戦分は除く）');
+    el.hidden = false;
 }
 
 /* ─── Next: 次の試合と怪我人（ヘッダーの右の小さなカード） ─── */
@@ -825,7 +872,8 @@ function renderHeadToHead(games) {
         if (!b) return;
         filter = b.dataset.f;
         document.querySelectorAll('#t-h2h-filter button').forEach(x => x.classList.toggle('active', x === b));
-        table.set(filter === 'all' ? rows : rows.filter(r => r.kind === filter));
+        // Conference は同じディビジョンのチームも含める（Division は Conference の一部。2026-11-30 ユーザー指定）
+        table.set(filter === 'all' ? rows : rows.filter(r => r.kind === filter || (filter === 'conf' && r.kind === 'div')));
     };
 }
 
