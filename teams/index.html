@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap">
     <link rel="stylesheet" href="../assets/common.css?v=2026111301">
-    <link rel="stylesheet" href="../assets/player-team.css?v=2026111601">
+    <link rel="stylesheet" href="../assets/player-team.css?v=2026120201">
     <style>
         /* タブの位置をほかのページとそろえる */
         .main-wrap.single { max-width: 1300px; display: block; padding-top: 0; }
@@ -65,6 +65,7 @@
     </style>
 </head>
 <body class="theme-broadcast">
+
 
 <header>
     <a class="site-logo" href="../games/">NBA <em>Daily</em></a>
@@ -132,7 +133,7 @@
                 <label>Team <select id="adv-team"><option value="all">All</option><option value="East">East</option><option value="West">West</option></select></label>
             </div>
             <nav class="secnav" id="adv-nav" aria-label="Sections">
-                <a href="#sec-onoff">On / Off</a><a href="#sec-lineups">Lineups</a><a href="#sec-style">Team Style</a><a href="#sec-hc">Half-court &amp; Transition</a><a href="#sec-usage">Usage &amp; Efficiency</a><a href="#sec-clutch">Clutch</a>
+                <a href="#sec-onoff">On / Off</a><a href="#sec-lineups">Lineups</a><a href="#sec-style">Team Style</a><a href="#sec-zones">Shot Zones</a><a href="#sec-hc">Half-court &amp; Transition</a><a href="#sec-usage">Usage &amp; Efficiency</a><a href="#sec-clutch">Clutch</a>
             </nav>
 
             <div class="lc-block" id="sec-onoff" data-sec>
@@ -158,6 +159,16 @@
                     <div id="adv-style" class="ap-card"><div class="msg">Loading<span class="spinner"></span></div></div>
                     <div id="adv-style-howto" class="adv-howto"></div>
                 </div>
+            </div>
+
+            <div class="lc-block" id="sec-zones" data-sec>
+                <div class="section-header"><h2>Shot Zones</h2></div>
+                <p class="adv-desc"><span data-ja="ゾーン別のシュート。Offense はチームが打ったシュート、Defense は相手がそのチームに対して打ったシュート。">Shots by zone. Offense = the team's shots; Defense = opponents' shots against the team.</span><br><span data-ja="FG% は成功率、Share は打った割合。各セルの下の数字はリーグ平均との差（ポイント）。成功率は良い方が緑、悪い方が赤（守備は相手の成功率が低いほど良い）。">FG% = make rate; Share = share of FGA. The small number is the gap to league avg (pts). For FG%, green = better, red = worse (defense: lower opp. FG% is better).</span><br><span data-ja="列の見出しで並べ替え。守備の FG% は低い順が初期値。">Click a header to sort. Defense FG% sorts lowest first.</span></p>
+                <div class="adv-controls">
+                    <div class="adv-seg" id="zn-side"><button data-v="o" class="on">Offense</button><button data-v="d">Defense</button></div>
+                    <div class="adv-seg" id="zn-metric"><button data-v="fg" class="on">FG%</button><button data-v="share">Share</button></div>
+                </div>
+                <div id="adv-zones"><div class="msg">Loading<span class="spinner"></span></div></div>
             </div>
 
             <div class="lc-block" id="sec-hc" data-sec>
@@ -188,7 +199,7 @@
 <script src="../assets/api.js?v=2026112401"></script>
 <script src="../assets/teams.js?v=2026111301"></script>
 <script src="../assets/ui.js?v=2026112401"></script>
-<script src="../assets/advanced.js?v=2026111603"></script>
+<script src="../assets/advanced.js?v=2026120201"></script>
 <script>
 /* ═══════════════════════════════════════════════
    Teams タブ: リーグ全体のスタッツ表（Basic / Efficiency）
@@ -289,6 +300,15 @@ document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', (
 
 /* ── Advanced: リーグ全体の On/Off・ラインナップ・Clutch など（data/advanced.json） ── */
 let adv = null;
+// Shot Zones の切り替え（攻撃・守備 / 成功率・打った割合）
+const zoneOpts = { side: 'o', metric: 'fg' };
+[['zn-side', 'side'], ['zn-metric', 'metric']].forEach(([id, k]) => document.getElementById(id).addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    zoneOpts[k] = b.dataset.v;
+    document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', x === b));
+    if (adv) NBA.advanced.renderShotZones(document.getElementById('adv-zones'), adv.style, document.getElementById('adv-team').value, zoneOpts);
+}));
 // ラインナップの最低出場時間の選択肢。初期値はシーズンの進み具合に合わせる（最も長い組み合わせの一定割合以下で最大の選択肢）
 const UNIT_MINS = [10, 20, 40, 80, 160];
 const pickDefault = (opts, max, share) => opts.filter(m => m <= max * share).pop() || opts[0];
@@ -314,6 +334,7 @@ function renderAdvanced() {
     document.getElementById('adv-style').innerHTML = adv.style.length ? A.styleMapSVG(adv.style, v, { note: false }) : '<div class="msg">No data</div>';
     document.getElementById('adv-hc-map').innerHTML = A.halfCourtMapSVG(adv.style, v);
     A.renderHalfCourt(document.getElementById('adv-hc'), adv.style, v);
+    A.renderShotZones(document.getElementById('adv-zones'), adv.style, v, zoneOpts);
     document.getElementById('adv-usage').innerHTML = A.usageMap(adv.raw, p => p.team === v) || '<div class="msg">No data</div>';
 }
 async function loadAdvanced() {
@@ -336,7 +357,7 @@ async function loadAdvanced() {
         A.renderClutch(document.getElementById('adv-clutch'), adv.clutch);
     } catch (e) {
         console.error('advanced:', e);
-        ['adv-onoff', 'adv-units', 'adv-style', 'adv-hc', 'adv-usage', 'adv-clutch'].forEach(id => { document.getElementById(id).innerHTML = '<div class="msg error">Failed to load analytics data</div>'; });
+        ['adv-onoff', 'adv-units', 'adv-style', 'adv-zones', 'adv-hc', 'adv-usage', 'adv-clutch'].forEach(id => { document.getElementById(id).innerHTML = '<div class="msg error">Failed to load analytics data</div>'; });
     }
 }
 NBA.ui.secnav(document.getElementById('adv-nav'));

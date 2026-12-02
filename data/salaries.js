@@ -2,9 +2,9 @@
 // 各チームの今季の年俸（サラリーキャップ上の金額）。total: チーム合計（デッドマネー込み）、deadMoney: うちウェイブした選手の分、players: 金額の大きい順
 // players[].until: 契約の最終シーズンが終わる年（2026-27 で切れるなら 2027。分からなければ null）、option: 最終シーズンのオプション（PO / TO / MO。あるときだけ）
 window.NBA_SALARIES = {
- "updatedAt": "2026-11-20",
+ "updatedAt": "2026-12-02",
  "season": "2026-27",
- "sourceAsOf": "2026-11-17",
+ "sourceAsOf": "2026-11-30",
  "source": {
   "name": "Over the Apron",
   "url": "https://overtheapron.com/league"
@@ -12,10 +12,10 @@ window.NBA_SALARIES = {
  "crossCheck": {
   "name": "Hoops Nightly",
   "url": "https://hoopsnightly.com/",
-  "compared": 430,
-  "matched": 388
+  "compared": 431,
+  "matched": 389
  },
- "entries": 435,
+ "entries": 437,
  "teams": {
   "ATL": {
    "total": 198669512,
@@ -464,8 +464,8 @@ window.NBA_SALARIES = {
    ]
   },
   "CHI": {
-   "total": 167881653,
-   "deadMoney": 1061382,
+   "total": 165981340,
+   "deadMoney": 1286716,
    "players": [
     {
      "name": "Josh Giddey",
@@ -565,13 +565,6 @@ window.NBA_SALARIES = {
      "salary": 2406205,
      "type": "RK-2ND",
      "nonGuaranteed": false,
-     "until": 2027
-    },
-    {
-     "name": "Orlando Robinson",
-     "salary": 2125647,
-     "type": "ROS",
-     "nonGuaranteed": true,
      "until": 2027
     }
    ]
@@ -1570,7 +1563,7 @@ window.NBA_SALARIES = {
    ]
   },
   "MEM": {
-   "total": 161113773,
+   "total": 161239354,
    "deadMoney": 40562721,
    "players": [
     {
@@ -1677,6 +1670,13 @@ window.NBA_SALARIES = {
      "type": "RK-2ND",
      "nonGuaranteed": false,
      "until": 2028
+    },
+    {
+     "name": "Lawson Lovering",
+     "salary": 125581,
+     "type": "10D",
+     "nonGuaranteed": false,
+     "until": 2027
     }
    ]
   },
@@ -1789,8 +1789,8 @@ window.NBA_SALARIES = {
    ]
   },
   "MIL": {
-   "total": 188966340,
-   "deadMoney": 28573970,
+   "total": 187760789,
+   "deadMoney": 27368419,
    "players": [
     {
      "name": "Tyler Herro",
@@ -2339,7 +2339,7 @@ window.NBA_SALARIES = {
    ]
   },
   "ORL": {
-   "total": 217865321,
+   "total": 220297090,
    "deadMoney": 8000000,
    "players": [
     {
@@ -2432,6 +2432,13 @@ window.NBA_SALARIES = {
      "type": "FA",
      "nonGuaranteed": false,
      "until": 2027
+    },
+    {
+     "name": "Kevin Porter Jr.",
+     "salary": 2431769,
+     "type": "ROS",
+     "nonGuaranteed": true,
+     "until": null
     },
     {
      "name": "Noah Penda",
@@ -2758,7 +2765,7 @@ window.NBA_SALARIES = {
    ]
   },
   "SAC": {
-   "total": 196156481,
+   "total": 198127280,
    "deadMoney": 3333332,
    "players": [
     {
@@ -2848,6 +2855,13 @@ window.NBA_SALARIES = {
     {
      "name": "Mason Plumlee",
      "salary": 2139724,
+     "type": "ROS",
+     "nonGuaranteed": true,
+     "until": 2027
+    },
+    {
+     "name": "Gabe Vincent",
+     "salary": 1970799,
      "type": "ROS",
      "nonGuaranteed": true,
      "until": 2027
