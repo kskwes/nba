@@ -399,6 +399,107 @@ window.NBA = window.NBA || {};
             <div><span data-ja="上の Team でチームを選ぶと、そのチームを強調します。点を押すとそのチームのページへ。">Pick a team above to highlight it. Click a dot to open that team.</span></div>`;
     }
 
+
+    /* ── Shot Zones（チームページ）: 攻撃と守備（相手のシュート）のゾーン別の成功率。teamStyle[].zones = { o, d }
+       色はリーグ平均との差（攻撃は高いほど緑、守備は相手の成功率が低いほど緑）。±6 ポイントで最も濃く
+       順位は良い順（攻撃は成功率が高い順、守備は相手の成功率が低い順） ── */
+    const ZS = { rim: 'Rim', paint: 'Paint', mid: 'Mid', corner3: 'Corner 3', ab3: 'Above Break 3' };
+    function zoneCourtSVG(z, lg, def) {
+        // コーナー3の数字はコートの外（左右に4フィートずつの余白）に出す
+        const k = 7, PAD = 4, W = 50 * k, rimY = 5.25, H = 36 * k, X = x => x * k, Y = y => (y + rimY) * k;
+        const fgOf = q => q && q[1] ? q[0] / q[1] * 100 : null, lgOf = q => q[0] / q[1] * 100;
+        const diff = key => { const f = fgOf(z[key]); return f == null ? null : f - lgOf(lg[key]); };
+        const fill = key => {
+            const d0 = diff(key); if (d0 == null) return 'var(--surface2)';
+            // 重ねて描くので、背景（#1d1d22）と混ぜた不透明の色にする
+            const good = def ? -d0 : d0, a = Math.min(1, Math.abs(good) / 6) * .62;
+            const to = good >= 0 ? [61, 220, 132] : [255, 107, 97], bg = [29, 29, 34];
+            return `rgb(${bg.map((v, i) => Math.round(v + (to[i] - v) * a)).join(',')})`;
+        };
+        const lab = (key, x, y, rot) => {
+            const f = fgOf(z[key]), d0 = diff(key);
+            if (f == null) return '';
+            const t = `<tspan x="0" dy="0" font-size="15" font-weight="700" fill="#f2f2f4">${f.toFixed(1)}%</tspan><tspan x="0" dy="13" font-size="10.5" fill="#c9c9d1">${d0 > 0 ? '+' : ''}${d0.toFixed(1)}</tspan>`;
+            return `<text transform="translate(${X(x)} ${Y(y)})${rot ? ' rotate(-90)' : ''}" text-anchor="middle" font-family="Oswald, Arial Narrow, sans-serif">${t}</text>`;
+        };
+        const arcY = 8.95, ln = 'stroke="#0a0a0c" stroke-width="2" fill="none"';
+        const inside = `M ${X(3)} 0 L ${X(3)} ${Y(arcY)} A ${23.75 * k} ${23.75 * k} 0 0 0 ${X(47)} ${Y(arcY)} L ${X(47)} 0 Z`;
+        return `<svg class="ap-zcourt" viewBox="${-PAD * k} 0 ${W + 2 * PAD * k} ${H}" role="img" aria-label="${def ? 'Opponent' : 'Team'} FG% by zone vs league average">
+            <rect width="${W}" height="${H}" fill="${fill('ab3')}"/>
+            <path d="${inside}" fill="${fill('mid')}"/>
+            <rect x="0" y="0" width="${X(3)}" height="${Y(arcY)}" fill="${fill('corner3')}"/><rect x="${X(47)}" y="0" width="${X(3)}" height="${Y(arcY)}" fill="${fill('corner3')}"/>
+            <rect x="${X(17)}" y="0" width="${16 * k}" height="${Y(19 - rimY)}" fill="${fill('paint')}"/>
+            <path d="M ${X(21)} 0 L ${X(21)} ${Y(0)} A ${4 * k} ${4 * k} 0 0 0 ${X(29)} ${Y(0)} L ${X(29)} 0 Z" fill="${fill('rim')}"/>
+            <path d="${inside}" ${ln}/><rect x="${X(17)}" y="0" width="${16 * k}" height="${Y(19 - rimY)}" ${ln}/>
+            <path d="M ${X(21)} 0 L ${X(21)} ${Y(0)} A ${4 * k} ${4 * k} 0 0 0 ${X(29)} ${Y(0)} L ${X(29)} 0" ${ln}/>
+            <line x1="${X(22)}" x2="${X(28)}" y1="${Y(-1.25)}" y2="${Y(-1.25)}" stroke="#8b8b95" stroke-width="2"/>
+            <circle cx="${X(25)}" cy="${Y(0)}" r="${0.75 * k}" stroke="#8b8b95" stroke-width="1.5" fill="none"/>
+            ${lab('rim', 25, 2.4)}${lab('paint', 25, 9.6)}${lab('mid', 9.5, 15)}${lab('mid', 40.5, 15)}${lab('corner3', -2.2, 2.2, true)}${lab('corner3', 52.2, 2.2, true)}${lab('ab3', 25, 26.5)}
+        </svg>`;
+    }
+    function shotZonesHTML(T, t, d) {
+        if (!t.zones || !d.lgZones) return '';
+        const n = T.length, lg = d.lgZones;
+        const lgTot = Object.values(lg).reduce((s, q) => s + q[1], 0) || 1;
+        const fg = q => q[1] ? q[0] / q[1] * 100 : null;
+        const side = (key, def) => {
+            const z = t.zones[key], tot = Object.values(z).reduce((s, q) => s + q[1], 0) || 1;
+            const best = [], worst = [];
+            const rows = Object.entries(ZS).map(([zk, label]) => {
+                const [m, a] = z[zk], f = fg(z[zk]), lf = fg(lg[zk]), df = f - lf, share = a / tot * 100, lgShare = lg[zk][1] / lgTot * 100;
+                const r = rankOf(T, x => fg(x.zones[key][zk]), f, def);
+                if (r <= 5) best.push(`${label} (#${r})`); else if (r > n - 5) worst.push(`${label} (#${r})`);
+                const good = def ? -df : df, c = good >= 2 ? 'pos' : good <= -2 ? 'neg' : 'mut';
+                return `<div class="ap-zr ap-zr5"><span>${label}</span><div class="ap-zbar" title="Share of FGA ${f1(share)}% (league ${f1(lgShare)}%)"><i style="width:${Math.min(100, share * 2)}%"></i><b style="left:${Math.min(100, lgShare * 2)}%"></b></div>
+                    <span class="v">${f1(f)}%<small>${m}/${a}</small></span><span class="d ${c}">${sgn(df)}</span><span class="r">#${r}${pctBar(r, n)}</span></div>`;
+            }).join('');
+            return `<div class="ap-card">
+                <div class="ap-ff-sum"><div><b style="color:var(--pos)">${def ? 'Defends well' : 'Strong'}</b>${best.join(' · ') || 'None'}</div><div><b style="color:var(--neg)">${def ? 'Gives up' : 'Weak'}</b>${worst.join(' · ') || 'None'}</div></div>
+                ${zoneCourtSVG(z, lg, def)}
+                <div class="ap-zr ap-zr5 ap-zhead"><span>Zone</span><span>Share of FGA</span><span class="r">FG%</span><span class="r">vs Lg</span><span class="r">Rank</span></div>${rows}
+            </div>`;
+        };
+        return `<div class="ap-grid2">
+                <div><div class="sd-title">Shot Zones · Offense <span class="ap-sub">${esc(t.team)}'s shots</span></div>${side('o', false)}</div>
+                <div><div class="sd-title">Shot Zones · Defense <span class="ap-sub">opponents' shots vs ${esc(t.team)}</span></div>${side('d', true)}</div>
+            </div>
+            <div class="ap-note"><span data-ja="数字はゾーン別の成功率と、リーグ平均との差（ポイント）。色は良い方が緑、悪い方が赤（±6 ポイントで最も濃い）。守備は相手がこのチームに対して打ったシュートで、相手の成功率が低いほど良い。順位は良い順で、上位5位を強み、下位5位を弱みに。棒は打った割合（全体の50%で端まで）、白い線はリーグ平均。">Numbers are FG% by zone and the gap to league average (pts). Green = better, red = worse (deepest at ±6). Defense uses opponents' shots against this team; lower opp. FG% is better. Ranks are best first; top 5 = strong, bottom 5 = weak. Bars = share of FGA (full at 50%); white line = league avg.</span></div>`;
+    }
+
+    /* ── Shot Zones のリーグ全体の表（Teams ページの Advanced）──
+       side: 'o'（攻撃 = 自分のシュート）/ 'd'（守備 = 相手のシュート）。metric: 'fg'（成功率）/ 'share'（打った割合）
+       各セルは値と、リーグ平均との差。成功率の差は良い方を緑（守備は相手の成功率が低いほど良い）、打った割合の差は色を付けない */
+    function renderShotZones(wrap, T, me, { side = 'o', metric = 'fg' } = {}) {
+        const lg = T.find(x => x.zones) && Object.fromEntries(Object.keys(ZS).map(z => [z, T.reduce((a, x) => [a[0] + (x.zones?.o[z][0] || 0), a[1] + (x.zones?.o[z][1] || 0)], [0, 0])]));
+        if (!lg) { wrap.innerHTML = '<div class="msg">No data</div>'; return; }
+        const lgTot = Object.values(lg).reduce((n, q) => n + q[1], 0) || 1;
+        const lgVal = z => metric === 'fg' ? lg[z][0] / lg[z][1] * 100 : lg[z][1] / lgTot * 100;
+        const rows = T.filter(x => x.zones).map(x => {
+            const zz = x.zones[side], tot = Object.values(zz).reduce((n, q) => n + q[1], 0) || 1;
+            const v = Object.fromEntries(Object.keys(ZS).map(z => [z, metric === 'fg' ? (zz[z][1] ? zz[z][0] / zz[z][1] * 100 : null) : zz[z][1] / tot * 100]));
+            const all = Object.values(zz).reduce((a, q) => [a[0] + q[0], a[1] + q[1]], [0, 0]);
+            return { team: x.team, ...v, fga: all[1] / x.gp, fg: all[1] ? all[0] / all[1] * 100 : null, n: zz };
+        });
+        const hl = hlTeam(me), def = side === 'd', isFg = metric === 'fg';
+        const asc = isFg && def;   // 守備の成功率は低い順が良い
+        const cols = [
+            { key: 'team', label: 'Team', cls: 'l', get: r => r.team, asc: true },
+            ...Object.entries(ZS).map(([z, label]) => ({ key: z, label, get: r => r[z], asc,
+                title: `${isFg ? (def ? 'Opp. FG%' : 'FG%') : (def ? 'Share of opp. FGA' : 'Share of FGA')} in this zone · league ${lgVal(z).toFixed(1)}%\n${isFg ? (def ? '相手の成功率' : '成功率') : (def ? '相手が打った割合' : '打った割合')}（リーグ平均 ${lgVal(z).toFixed(1)}%）` })),
+            { key: 'fg', label: def ? 'Opp FG%' : 'FG%', get: r => r.fg, asc: def, title: def ? 'Opp. FG% overall\n相手の全体の成功率' : 'FG% overall\n全体の成功率' },
+            { key: 'fga', label: def ? 'Opp FGA' : 'FGA', get: r => r.fga, title: 'Per game\n1試合あたり' },
+        ];
+        const cell = (r, z) => {
+            const v = r[z]; if (v == null) return '<td>-</td>';
+            const df = v - lgVal(z), good = def ? -df : df;
+            const c = !isFg ? 'mut' : good >= 2 ? 'pos' : good <= -2 ? 'neg' : 'mut';
+            return `<td class="adv-zc" title="${r.n[z][0]}/${r.n[z][1]}"><b>${f1(v)}</b><small class="${c}">${sgn(df)}</small></td>`;
+        };
+        NBA.ui.sortable(shell(wrap), {
+            rows, cols, initial: { key: 'rim', asc },
+            render: r => `<tr class="${hl?.(r.team) ? 'adv-me' : ''}"><td class="l">${team(r.team)}</td>${Object.keys(ZS).map(z => cell(r, z)).join('')}<td>${f1(r.fg)}</td><td>${f1(r.fga)}</td></tr>`,
+        });
+    }
     function teamStyleHTML(d, abbr) {
         const T = d.teamStyle || [], t = T.find(x => x.team === abbr), n = T.length;
         if (!t) return null;
@@ -435,6 +536,7 @@ window.NBA = window.NBA || {};
                 <div><div class="sd-title">Style Map</div><div class="ap-card">${styleMapSVG(T, abbr)}</div></div>
                 <div><div class="sd-title">Strengths &amp; Weaknesses <span class="ap-sub">Four Factors rank this season</span></div><div class="ap-card">${ffHTML}</div></div>
             </div>
+            ${shotZonesHTML(T, t, d)}
             ${halfCourtHTML(T, t)}`;
     }
 
@@ -543,5 +645,5 @@ window.NBA = window.NBA || {};
         });
     }
 
-    NBA.advanced = { load, updatedHTML, anaBadge, onOffRows, unitRows, clutchRows, renderOnOff, renderUnits, renderClutch, profileHTML, teamStyleHTML, styleMapSVG, styleHowToHTML, usageMap, halfCourtMapSVG, renderHalfCourt, MIN_PER_GAME, ONOFF_MIN_OPTS, ONOFF_LOW, UNIT_LOW, CLUTCH_LOW, f1, sgn, cls, mmss };
+    NBA.advanced = { renderShotZones, load, updatedHTML, anaBadge, onOffRows, unitRows, clutchRows, renderOnOff, renderUnits, renderClutch, profileHTML, teamStyleHTML, styleMapSVG, styleHowToHTML, usageMap, halfCourtMapSVG, renderHalfCourt, MIN_PER_GAME, ONOFF_MIN_OPTS, ONOFF_LOW, UNIT_LOW, CLUTCH_LOW, f1, sgn, cls, mmss };
 })();
