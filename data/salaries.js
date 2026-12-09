@@ -2,9 +2,9 @@
 // 各チームの今季の年俸（サラリーキャップ上の金額）。total: チーム合計（デッドマネー込み）、deadMoney: うちウェイブした選手の分、players: 金額の大きい順
 // players[].until: 契約の最終シーズンが終わる年（2026-27 で切れるなら 2027。分からなければ null）、option: 最終シーズンのオプション（PO / TO / MO。あるときだけ）
 window.NBA_SALARIES = {
- "updatedAt": "2026-12-02",
+ "updatedAt": "2026-12-09",
  "season": "2026-27",
- "sourceAsOf": "2026-11-30",
+ "sourceAsOf": "2026-12-08",
  "source": {
   "name": "Over the Apron",
   "url": "https://overtheapron.com/league"
@@ -12,10 +12,10 @@ window.NBA_SALARIES = {
  "crossCheck": {
   "name": "Hoops Nightly",
   "url": "https://hoopsnightly.com/",
-  "compared": 431,
-  "matched": 389
+  "compared": 428,
+  "matched": 386
  },
- "entries": 437,
+ "entries": 435,
  "teams": {
   "ATL": {
    "total": 198669512,
@@ -1564,7 +1564,7 @@ window.NBA_SALARIES = {
   },
   "MEM": {
    "total": 161239354,
-   "deadMoney": 40562721,
+   "deadMoney": 40688302,
    "players": [
     {
      "name": "Jerami Grant",
@@ -1670,13 +1670,6 @@ window.NBA_SALARIES = {
      "type": "RK-2ND",
      "nonGuaranteed": false,
      "until": 2028
-    },
-    {
-     "name": "Lawson Lovering",
-     "salary": 125581,
-     "type": "10D",
-     "nonGuaranteed": false,
-     "until": 2027
     }
    ]
   },
@@ -2009,7 +2002,7 @@ window.NBA_SALARIES = {
    ]
   },
   "NOP": {
-   "total": 196369877,
+   "total": 199835972,
    "deadMoney": 148828,
    "players": [
     {
@@ -2020,18 +2013,18 @@ window.NBA_SALARIES = {
      "until": 2028
     },
     {
+     "name": "Jalen Green",
+     "salary": 36251166,
+     "type": "RK-EXT",
+     "nonGuaranteed": false,
+     "until": 2028
+    },
+    {
      "name": "Jordan Poole",
      "salary": 34044642,
      "type": "RK-EXT",
      "nonGuaranteed": false,
      "until": 2027
-    },
-    {
-     "name": "Dejounte Murray",
-     "salary": 32785071,
-     "type": "VET-EXT",
-     "nonGuaranteed": false,
-     "until": 2028
     },
     {
      "name": "Trey Murphy III",
@@ -2437,7 +2430,7 @@ window.NBA_SALARIES = {
      "name": "Kevin Porter Jr.",
      "salary": 2431769,
      "type": "ROS",
-     "nonGuaranteed": true,
+     "nonGuaranteed": false,
      "until": null
     },
     {
@@ -2556,7 +2549,7 @@ window.NBA_SALARIES = {
    ]
   },
   "PHX": {
-   "total": 213776085,
+   "total": 210309990,
    "deadMoney": 23197051,
    "players": [
     {
@@ -2567,9 +2560,9 @@ window.NBA_SALARIES = {
      "until": 2030
     },
     {
-     "name": "Jalen Green",
-     "salary": 36251166,
-     "type": "RK-EXT",
+     "name": "Dejounte Murray",
+     "salary": 32785071,
+     "type": "VET-EXT",
      "nonGuaranteed": false,
      "until": 2028
     },
@@ -2765,8 +2758,8 @@ window.NBA_SALARIES = {
    ]
   },
   "SAC": {
-   "total": 198127280,
-   "deadMoney": 3333332,
+   "total": 196633644,
+   "deadMoney": 3979420,
    "players": [
     {
      "name": "Zach LaVine",
@@ -2851,13 +2844,6 @@ window.NBA_SALARIES = {
      "type": "ROS",
      "nonGuaranteed": false,
      "until": 2028
-    },
-    {
-     "name": "Mason Plumlee",
-     "salary": 2139724,
-     "type": "ROS",
-     "nonGuaranteed": true,
-     "until": 2027
     },
     {
      "name": "Gabe Vincent",
@@ -3088,8 +3074,8 @@ window.NBA_SALARIES = {
    ]
   },
   "UTA": {
-   "total": 182965101,
-   "deadMoney": 0,
+   "total": 183577722,
+   "deadMoney": 886741,
    "players": [
     {
      "name": "Jaren Jackson Jr.",
@@ -3193,11 +3179,11 @@ window.NBA_SALARIES = {
      "until": 2027
     },
     {
-     "name": "Tony Bradley",
-     "salary": 2449421,
-     "type": "Exhibit-9 Conversion to Standard",
+     "name": "Cameron Thomas",
+     "salary": 2175301,
+     "type": "ROS",
      "nonGuaranteed": true,
-     "until": 2027
+     "until": null
     }
    ]
   },

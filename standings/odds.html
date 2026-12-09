@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 個人用サイトのため検索エンジンに載せない -->
+    <meta name="robots" content="noindex, nofollow">
+    <title>Playoff Odds — NBA Daily</title>
+    <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+    <link rel="icon" href="../assets/icon-32.png" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="../assets/icon-180.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap">
+    <link rel="stylesheet" href="../assets/common.css?v=2026111301">
+    <style>
+        /* 2026-12 追加: プレーオフ・ファイナル・優勝の確率（残りの試合のシミュレーション）。数値は過去5シーズンの答え合わせで決めた */
+        .odds-top { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+        .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+        .panel h3 { font-size: 13px; font-weight: 700; color: var(--text-dim); margin-bottom: 10px; }
+        .bar-row { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 12.5px; }
+        .bar-row img { width: 20px; height: 20px; object-fit: contain; }
+        .bar-row .ab { width: 38px; font-weight: 700; }
+        .bar-row .track { flex: 1; height: 12px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+        .bar-row .fill { height: 100%; background: var(--accent); border-radius: 3px; }
+        .bar-row .fill.fin { background: #8f7bff; }
+        .bar-row .v { width: 46px; text-align: right; font-family: var(--font-score); font-size: 14px; font-variant-numeric: tabular-nums; }
+        .bar-row .v small { font-size: 10px; color: var(--muted); }
+
+        .conf-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+        .conf-btn {
+            background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+            font-size: 12.5px; font-weight: 700; padding: 6px 16px; border-radius: 999px; cursor: pointer; font-family: inherit;
+        }
+        .conf-btn.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+        .tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+        table.odds { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+        .odds th, .odds td { padding: 7px 9px; text-align: right; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+        .odds th { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .3px; cursor: help; }
+        .odds th.grp { border-left: 1px solid var(--border); }
+        .odds td.grp { border-left: 1px solid var(--border); }
+        .odds td:nth-child(1), .odds th:nth-child(1) { text-align: right; color: var(--muted); width: 26px; }
+        .odds td:nth-child(2), .odds th:nth-child(2) { text-align: left; }
+        .odds tr:last-child td { border-bottom: none; }
+        .odds tr.cut td { border-bottom: 1px dashed #4a4a55; }
+        .team { display: inline-flex; align-items: center; gap: 7px; color: inherit; text-decoration: none; font-weight: 700; }
+        .team img { width: 20px; height: 20px; object-fit: contain; }
+        .team:hover span { color: var(--accent); text-decoration: underline; }
+        .dim { color: var(--muted); }
+        .pos { color: var(--pos); } .neg { color: var(--neg); }
+        /* 確率のセル: 値が大きいほど背景を濃く */
+        td.p { font-family: var(--font-score); font-size: 13.5px; font-weight: 500; min-width: 62px; }
+        td.p.zero { color: #4a4a55; }
+        .note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
+        .method { margin-top: 26px; }
+        .method ol { padding-left: 20px; font-size: 12.5px; color: var(--text-dim); line-height: 1.9; }
+        .method .lim { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+        .runinfo { font-size: 11.5px; color: var(--muted); margin: 6px 0 14px; }
+        @media (max-width: 860px) { .odds-top { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body class="theme-broadcast">
+
+<header>
+    <a class="site-logo" href="../games/">NBA <em>Daily</em></a>
+    <nav class="site-nav" aria-label="Pages">
+        <a href="../games/">Games</a>
+        <a class="on" href="../standings/" aria-current="page">Standings</a>
+        <a href="../players/">Players</a>
+        <a href="../teams/">Teams</a>
+        <a href="../salary/">Salary</a>
+        <a href="../predict/">Predict</a>
+    </nav>
+    <div class="header-right">
+        <div class="last-updated" id="last-updated"></div>
+    </div>
+</header>
+
+<div class="main-wrap">
+    <div class="tabs-nav">
+        <a class="tab-btn" href="./">Standings</a>
+        <a class="tab-btn" href="trends.html">Trends</a>
+        <span class="tab-btn active">Odds</span>
+        <a class="tab-btn" href="playoffs.html">Playoffs</a>
+        <a class="tab-btn" href="playoffs.html?tab=playin">Play-In</a>
+        <a class="tab-btn" href="draft.html">Draft</a>
+    </div>
+
+    <div class="section-header"><h2>Playoff Odds</h2></div>
+    <div class="runinfo" id="runinfo">Loading<span class="spinner"></span></div>
+
+    <div class="odds-top">
+        <div class="panel"><h3>Championship</h3><div id="bars-title"></div></div>
+        <div class="panel"><h3>Reach the Finals</h3><div id="bars-finals"></div></div>
+    </div>
+
+    <div class="conf-tabs">
+        <button class="conf-btn active" data-conf="West">West</button>
+        <button class="conf-btn" data-conf="East">East</button>
+    </div>
+    <div class="tbl-wrap" id="table"><div class="msg">Loading<span class="spinner"></span></div></div>
+    <p class="note"><span data-ja="今の順位の順。点線は6位（ここまでがプレーオフ直接進出）と10位（ここまでが Play-In）の下。Playoffs は6位以内か Play-In を勝ち抜く確率。">Sorted by current seed. Dashed lines mark the 6th (direct playoff spot) and 10th (Play-In) cutoffs. Playoffs = top 6 or winning the Play-In.</span></p>
+
+    <div class="method">
+        <div class="section-header"><h2>How it works</h2></div>
+        <ol>
+            <li><span data-ja="強さ = 1試合あたりの得失点差。試合数が少ないうちは 0（リーグ平均）に寄せる（K 試合分の平均的な成績を足したのと同じ）。">Strength = point differential per game, shrunk toward 0 (league average) while the sample is small.</span></li>
+            <li><span data-ja="1試合の勝率 = 強さの差 + ホームの有利 を、点差のばらつき（標準偏差）で正規分布の確率に直したもの。">Game win probability = normal CDF of (strength gap + home court) / game-to-game spread.</span></li>
+            <li><span data-ja="残りの全試合を何回もランダムに最後まで消化し、毎回、最終順位 → Play-In → プレーオフ（7戦4勝、上位がホーム 2-2-1-1-1）→ ファイナルまで進める。">Every remaining game is simulated many times; each run plays out the final standings, the Play-In, best-of-7 series (2-2-1-1-1, better record has home court) and the Finals.</span></li>
+            <li><span data-ja="強さが分かっていない分を入れるため、回ごとにチームの強さを少しずつ変える（怪我やトレードで強さが変わる分もここに含む）。">Each run also redraws every team's strength around its estimate, to reflect uncertainty (including injuries and trades).</span></li>
+        </ol>
+        <div class="lim"><span data-ja="入っていないもの: 怪我人・トレード・終盤の休養を個別には見ていない。同じ勝ち数のときは直接対決の成績などの正式な決め方ではなく、くじで決める。プレーオフでもレギュラーシーズンと同じ強さで計算する。">Not modeled: specific injuries, trades or late-season rest; ties are broken by coin flip rather than the official tiebreakers; playoff strength equals regular-season strength.</span></div>
+        <div class="lim" id="params"></div>
+    </div>
+
+    <div class="method">
+        <div class="section-header"><h2>Backtest</h2></div>
+        <ol>
+            <li><span data-ja="1試合の勝率: 6150試合で、勝つと予想した側が勝ったのは65%（ホーム側を選ぶだけだと55%）。">Single games: the favored side won 65% of 6,150 games (picking the home team: 55%).</span></li>
+            <li><span data-ja="プレーオフ進出（12/9・1/10・2/10・3/10 の4時点 × 5シーズン）: 予想の確率と実際の割合がほぼ一致。95%以上と出したチームが逃したのは141チーム中3、5%以下で進出したのは124チーム中1。">Playoffs (4 dates × 5 seasons): predicted and actual rates line up. Of 141 teams given ≥95%, 3 missed; of 124 given ≤5%, 1 made it.</span></li>
+            <li><span data-ja="当たり具合（Brier スコア、小さいほど良い。全チーム同じ確率なら .222）は 12月 .139 → 3月 .072。12月の時点ではまだ外れも多い。">Brier score for playoffs (lower is better; a flat guess scores .222): .139 in December, .072 in March.</span></li>
+            <li><span data-ja="優勝: 実際の優勝チームに付けた確率は平均19%（30チーム均等なら3%）。20時点のうち9回は1番手、14回は3番手以内。ただし 2023 DEN（12月 3%）や 2026 NYK（1月 4%）のように低い確率から優勝した年もある。">Title: the eventual champion averaged 19% (vs 3% for a blind guess); it was the favorite at 9 of 20 dates and top 3 at 14. Long shots still win: DEN 2023 (3% in Dec), NYK 2026 (4% in Jan).</span></li>
+            <li><span data-ja="苦手なところ: プレーオフ進出だけなら、勝率だけのモデルとほぼ同じ精度（得失点差が効くのは6位以内とファイナル）。プレーオフのシリーズで70〜90%と出したものは実際には59%しか勝っておらず、強いチームを少し強く見すぎる。">Weak spots: for playoff berths alone the model is no better than one using win% (point differential helps for top-6 and Finals odds). Series given 70–90% were won only 59% of the time, so favorites are slightly overrated.</span></li>
+        </ol>
+    </div>
+</div>
+
+<script src="../assets/api.js?v=2026112401"></script>
+<script src="../assets/teams.js?v=2026111301"></script>
+<script src="../assets/ui.js?v=2026112401"></script>
+<script>
+/* ── モデルの数値 ── */
+const P = {
+    // 2026-12 過去5シーズン（2021-22〜2025-26、6150試合・20時点）の答え合わせで決めた値
+    SIMS: 10000,
+    K: 20,          // 強さの補正: 得失点差 × gp / (gp + K)。10〜25 ならほぼ同じ精度
+    HCA: 2,         // ホームの有利（点）。5シーズンのホームの平均得失点差 +1.96
+    SD: 12,         // 1試合の点差のばらつき（標準偏差、点）。11.5〜12 が最良
+    DRIFT: 2,       // シーズン中に強さが変わる分（点）。回ごとの強さのぶれに足す。6位以内・ファイナルの当たり具合で決めた
+    SEED: 20261209, // 乱数の種（開くたびに数字が揺れないように固定）
+};
+
+let teams = [];          // { id, abbr, conf, logo, w, l, gp, diff, net, seed }
+let result = null;       // id → 集計
+let conf = 'West';
+
+/* ── 乱数（固定の種で毎回同じ結果） ── */
+function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function gauss(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+// 標準正規分布の累積（Abramowitz-Stegun 近似）
+function Phi(x) {
+    const t = 1 / (1 + 0.2316419 * Math.abs(x));
+    const d = 0.3989423 * Math.exp(-x * x / 2);
+    const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+    return x > 0 ? 1 - p : p;
+}
+
+/* ── データ: 順位・得失点差（leagueStats）と30チームの残り日程 ── */
+async function loadData() {
+    const lg = await NBA.teams.leagueStats();
+    teams = lg.teams.map(t => ({ id: t.id, abbr: t.abbr, conf: t.conf, logo: t.logo, w: t.w || 0, l: t.l || 0,
+        gp: (t.w || 0) + (t.l || 0), diff: t.diff ?? 0, net: t.net, seed: t.seed }));
+    const q = `?season=${NBA.SEASON}&seasontype=2`;
+    const scheds = await Promise.all(NBA.teams.list.map(t => NBA.api.schedule(t.id, q).catch(() => null)));
+
+    // NBA カップの決勝は順位に数えない
+    const isCupFinal = c => {
+        const note = (c.notes || []).map(n => n.headline || '').join(' ');
+        return /cup/i.test(note) && /(final|championship)/i.test(note) && !/semi|quarter/i.test(note);
+    };
+    // 日程の中の、順位に数える試合（30チーム同士）
+    const counted = s => (s?.events || []).filter(ev => {
+        const c = ev.competitions?.[0];
+        return c && !isCupFinal(c) && (c.competitors || []).every(x => +x.team?.id <= 30);
+    });
+    const leftOf = s => counted(s).filter(ev => !ev.competitions[0].status?.type?.completed).length;
+
+    // 日程は1時間、順位は10分保存するので、終わったばかりの試合が「勝敗」と「残り」の両方に入ることがある。
+    // 勝敗 + 残り が 82 を超えるチームは日程を取り直す（82 未満は、カップの準決勝など相手が決まっていない試合があるため）
+    await Promise.all(NBA.teams.list.map(async (t, i) => {
+        const me = teams.find(x => x.id === t.id);
+        if (!scheds[i] || !me || me.gp + leftOf(scheds[i]) <= 82) return;
+        scheds[i] = await NBA.api.json(NBA.api.URLS.schedule(t.id, q), { ttl: NBA.api.HOUR, fresh: true }).catch(() => scheds[i]);
+    }));
+
+    // どれかのチームの日程で終わっている試合は、残りに入れない（相手の日程が古いままでも）
+    const done = new Set();
+    scheds.forEach(s => counted(s).forEach(ev => { if (ev.competitions[0].status?.type?.completed) done.add(ev.id); }));
+    const games = new Map();
+    let missing = 0;
+    scheds.forEach(s => {
+        if (!s) { missing++; return; }
+        counted(s).forEach(ev => {
+            if (done.has(ev.id) || games.has(ev.id)) return;
+            const c = ev.competitions[0];
+            const h = c.competitors.find(x => x.homeAway === 'home'), a = c.competitors.find(x => x.homeAway === 'away');
+            if (!h || !a) return;
+            games.set(ev.id, { h: String(h.team.id), a: String(a.team.id), neutral: !!c.neutralSite });
+        });
+    });
+    return { games: [...games.values()], missing };
+}
+
+/* ── シミュレーション ── */
+function simulate(games) {
+    const r = rng(P.SEED);
+    const idx = Object.fromEntries(teams.map((t, i) => [t.id, i]));
+    const N = teams.length;
+    const base = teams.map(t => t.diff * t.gp / (t.gp + P.K));
+    const sdT = teams.map(t => Math.sqrt(P.SD * P.SD / (t.gp + P.K) + P.DRIFT * P.DRIFT));
+    const G = games.map(g => ({ h: idx[g.h], a: idx[g.a], hca: g.neutral ? 0 : P.HCA })).filter(g => g.h != null && g.a != null);
+    const acc = teams.map(() => ({ wins: 0, top6: 0, playin: 0, playoffs: 0, r2: 0, cf: 0, finals: 0, champ: 0, seed1: 0 }));
+    const str = new Float64Array(N), wins = new Float64Array(N), tie = new Float64Array(N);
+
+    const win = (x, y, home) => r() < Phi((str[x] - str[y] + (home === x ? P.HCA : home === y ? -P.HCA : 0)) / P.SD);
+    // 7戦4勝（2-2-1-1-1）。hi がホームの有利を持つ
+    const series = (hi, lo) => {
+        const order = [hi, hi, lo, lo, hi, lo, hi];
+        let a = 0, b = 0;
+        for (let k = 0; a < 4 && b < 4; k++) { if (win(hi, lo, order[k])) a++; else b++; }
+        return a === 4 ? hi : lo;
+    };
+    const better = (x, y) => (wins[x] + tie[x] >= wins[y] + tie[y] ? [x, y] : [y, x]);
+
+    for (let s = 0; s < P.SIMS; s++) {
+        for (let i = 0; i < N; i++) { str[i] = base[i] + gauss(r) * sdT[i]; wins[i] = teams[i].w; tie[i] = r() * 0.5; }
+        for (const g of G) { if (r() < Phi((str[g.h] - str[g.a] + g.hca) / P.SD)) wins[g.h]++; else wins[g.a]++; }
+        for (let i = 0; i < N; i++) acc[i].wins += wins[i];
+
+        const champs = {};
+        for (const cf of ['West', 'East']) {
+            const order = teams.map((t, i) => i).filter(i => teams[i].conf === cf).sort((x, y) => (wins[y] + tie[y]) - (wins[x] + tie[x]));
+            order.slice(0, 6).forEach(i => { acc[i].top6++; acc[i].playoffs++; });
+            order.slice(6, 10).forEach(i => acc[i].playin++);
+            acc[order[0]].seed1++;
+            // Play-In: 7対8の勝者が7位、9対10の勝者と7対8の敗者で8位
+            const [s7, s8, s9, s10] = order.slice(6, 10);
+            const w78 = win(s7, s8, s7) ? s7 : s8, l78 = w78 === s7 ? s8 : s7;
+            const w910 = win(s9, s10, s9) ? s9 : s10;
+            const w8 = win(l78, w910, l78) ? l78 : w910;
+            acc[w78].playoffs++; acc[w8].playoffs++;
+            const seeds = [...order.slice(0, 6), w78, w8];   // 0始まり: seeds[0] = 1位
+            const r1 = [[0, 7], [3, 4], [2, 5], [1, 6]].map(([x, y]) => series(seeds[x], seeds[y]));
+            r1.forEach(i => acc[i].r2++);
+            const sf = [series(...pairBySeed(r1[0], r1[1], seeds)), series(...pairBySeed(r1[2], r1[3], seeds))];
+            sf.forEach(i => acc[i].cf++);
+            const c = series(...pairBySeed(sf[0], sf[1], seeds));
+            acc[c].finals++;
+            champs[cf] = c;
+        }
+        // ファイナルは勝ち数の多い方がホーム
+        acc[series(...better(champs.West, champs.East))].champ++;
+    }
+    function pairBySeed(x, y, seeds) { return seeds.indexOf(x) < seeds.indexOf(y) ? [x, y] : [y, x]; }
+
+    const out = {};
+    teams.forEach((t, i) => {
+        const a = acc[i];
+        out[t.id] = { projW: a.wins / P.SIMS, rating: base[i], ...Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'wins').map(([k, v]) => [k, v / P.SIMS])) };
+    });
+    return { out, nGames: G.length };
+}
+
+/* ── 表示 ── */
+function pct(v) {
+    if (v == null) return '-';
+    if (v === 0) return '—';
+    if (v < 0.005) return '<1%';
+    if (v > 0.995 && v < 1) return '>99%';
+    return Math.round(v * 100) + '%';
+}
+function pCell(v, grp = false) {
+    const a = Math.min(1, v) * 0.55;
+    return `<td class="p${v === 0 ? ' zero' : ''}${grp ? ' grp' : ''}" style="background:rgba(245,183,0,${a.toFixed(3)});${v > 0.6 ? 'color:#141000;' : ''}">${pct(v)}</td>`;
+}
+const sign = v => v == null ? '-' : `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}</span>`;
+
+function renderTable() {
+    const rows = teams.filter(t => t.conf === conf).sort((a, b) => (a.seed || 99) - (b.seed || 99));
+    const th = (label, tip, grp) => `<th${grp ? ' class="grp"' : ''} title="${tip}">${label}</th>`;
+    document.getElementById('table').innerHTML = `<table class="odds">
+        <thead><tr><th>#</th><th>Team</th>
+            ${th('W-L', 'Current record\n今の成績')}
+            ${th('DIFF', 'Point differential per game\n1試合あたりの得失点差')}
+            ${th('RTG', 'Model strength: DIFF shrunk toward 0 while the sample is small\nモデルの強さ: 試合数が少ないうちは 0 に寄せた得失点差')}
+            ${th('PROJ', 'Projected final record (average of all runs)\n予想の最終成績（全シミュレーションの平均）', true)}
+            ${th('#1 SEED', 'Chance of finishing 1st in the conference\nカンファレンス1位になる確率')}
+            ${th('TOP 6', 'Chance of a top-6 finish (no Play-In)\n6位以内（Play-In なし）の確率')}
+            ${th('PLAY-IN', 'Chance of finishing 7th-10th\n7〜10位になる確率')}
+            ${th('PLAYOFFS', 'Top 6, or win through the Play-In\nプレーオフ進出（6位以内か Play-In 突破）', true)}
+            ${th('2ND RD', 'Win a first-round series\n1回戦を勝ち抜く')}
+            ${th('CONF F', 'Reach the conference finals\nカンファレンス決勝に進む')}
+            ${th('FINALS', 'Reach the NBA Finals\nファイナル進出', true)}
+            ${th('TITLE', 'Win the championship\n優勝')}
+        </tr></thead><tbody>
+        ${rows.map((t, i) => {
+            const o = result[t.id];
+            const pw = Math.round(o.projW), gpAll = 82;
+            return `<tr class="${i === 5 || i === 9 ? 'cut' : ''}"><td>${t.seed || '-'}</td>
+                <td><a class="team" href="${NBA.link.team(t.abbr)}"><img src="${t.logo}" alt="" onerror="this.style.display='none'"><span>${t.abbr}</span></a></td>
+                <td>${t.w}-${t.l}</td><td>${sign(t.diff)}</td><td class="dim">${sign(o.rating)}</td>
+                <td class="grp">${pw}-${gpAll - pw}</td>
+                ${pCell(o.seed1)}${pCell(o.top6)}${pCell(o.playin)}
+                ${pCell(o.playoffs, true)}${pCell(o.r2)}${pCell(o.cf)}
+                ${pCell(o.finals, true)}${pCell(o.champ)}</tr>`;
+        }).join('')}
+        </tbody></table>`;
+}
+
+function renderBars(elId, key, cls = '') {
+    const top = teams.slice().sort((a, b) => result[b.id][key] - result[a.id][key]).slice(0, 8);
+    const max = Math.max(...top.map(t => result[t.id][key]), 0.01);
+    document.getElementById(elId).innerHTML = top.map(t => {
+        const v = result[t.id][key];
+        return `<div class="bar-row"><img src="${t.logo}" alt=""><span class="ab">${t.abbr}</span>
+            <div class="track"><div class="fill ${cls}" style="width:${(v / max * 100).toFixed(1)}%"></div></div>
+            <span class="v">${pct(v)}</span></div>`;
+    }).join('');
+}
+
+document.querySelectorAll('.conf-btn[data-conf]').forEach(b => b.addEventListener('click', () => {
+    conf = b.dataset.conf;
+    document.querySelectorAll('.conf-btn[data-conf]').forEach(x => x.classList.toggle('active', x === b));
+    if (result) renderTable();
+}));
+
+async function init() {
+    NBA.ui.fetched();
+    try {
+        const { games, missing } = await loadData();
+        const t0 = performance.now();
+        const sim = simulate(games);
+        result = sim.out;
+        const ms = Math.round(performance.now() - t0);
+        const avgGp = teams.reduce((s, t) => s + t.gp, 0) / teams.length;
+        document.getElementById('runinfo').innerHTML =
+            `${P.SIMS.toLocaleString()} simulations · ${sim.nGames} remaining games · avg ${avgGp.toFixed(1)} games played · ${ms} ms`
+            + (missing ? ` · <span class="neg">${missing} team schedules failed to load</span>` : '');
+        document.getElementById('params').textContent =
+            `Parameters: shrink K = ${P.K} games · home court ${P.HCA} pts · game SD ${P.SD} pts · strength drift ${P.DRIFT} pts`;
+        renderBars('bars-title', 'champ');
+        renderBars('bars-finals', 'finals', 'fin');
+        renderTable();
+    } catch (e) {
+        console.error(e);
+        document.getElementById('runinfo').innerHTML = '';
+        document.getElementById('table').innerHTML = '<div class="msg error">Failed to load data</div>';
+    }
+}
+init();
+</script>
+</body>
+</html>
