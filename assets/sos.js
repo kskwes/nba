@@ -1,11 +1,12 @@
 /* ═══════════════════════════════════════════════
    日程の強さ（相手の勝率）。ESPN の日程と順位だけで計算する（手動のデータは使わない）
-   ・終わった試合: 相手の「対戦当時の成績」。ESPN の日程の competitors[].record はその試合の後の成績なので、
-     その試合の勝ち負けを1つ引いて試合前に戻す
-   ・これからの試合: 相手の今の成績（standings）
+   ・勝率（summary）は、終わった試合もこれからの試合も相手の今の成績（standings）で集計する
+     （Played と Remaining を同じ基準で比べられるように）
+   ・games() の pre は、試合ごとの表示用の「対戦当時の成績」。ESPN の日程の competitors[].record は
+     その試合の後の成績なので、その試合の勝ち負けを1つ引いて試合前に戻す
    ・相手の成績からは、このチームとの対戦分を除く（弱いチームほど、相手の成績に自分への勝ちが入って高く出るため）
    ・平均は、試合ごとの勝率の平均ではなく、相手の勝ち・負けを全部足してから勝率にする
-     （序盤の 1-0 = 1.000 のような試合で大きく振れないように）。相手が 0-0 の試合は除く
+     （同じ相手と何度対戦したら、その回数ぶん数える）。相手が 0-0 の試合は除く
 
    NBA.sos.games(schedule, teamId) → [{ eventId, oppId, done, pre: { w, l } | null }]
    NBA.sos.records(standings)      → { teamId: { w, l } }（今の成績）
@@ -56,9 +57,9 @@
 
     function summary(gs, cur) {
         const add = (acc, r) => { if (r && r.w + r.l > 0) { acc.w += r.w; acc.l += r.l; acc.n++; } return acc; };
-        const played = gs.filter(g => g.done).reduce((a, g) => add(a, g.pre), { w: 0, l: 0, n: 0 });
-        // 今の成績からも、このチームとの対戦分を除く
+        // 今の成績から、このチームとの対戦分（終わった試合すべて）を除く
         const curEx = oppId => { const r = cur?.[oppId], hh = gs.h2h?.[oppId]; return r && hh ? { w: r.w - hh.w, l: r.l - hh.l } : r; };
+        const played = gs.filter(g => g.done).reduce((a, g) => add(a, curEx(g.oppId)), { w: 0, l: 0, n: 0 });
         const left = gs.filter(g => !g.done).reduce((a, g) => add(a, curEx(g.oppId)), { w: 0, l: 0, n: 0 });
         [played, left].forEach(x => { x.pct = x.w + x.l ? x.w / (x.w + x.l) : null; });
         return { played, left };

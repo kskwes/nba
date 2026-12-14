@@ -74,7 +74,7 @@
         .t-tl-opp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .t-tl-res { font-family: var(--font-score); font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .t-tl-res.win { color: var(--pos); } .t-tl-res.loss { color: var(--neg); }
-        /* 日程の強さ（相手の勝率）: ここまで（対戦当時）とここから（今の成績） */
+        /* 日程の強さ（相手の勝率）: ここまでとここから（どちらも相手の今の成績） */
         .t-sos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; }
         .t-sos[hidden] { display: none; }
         .t-sos-c { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-items: center; }
@@ -236,7 +236,7 @@
 <script src="../assets/teams.js?v=2026111301"></script>
 <script src="../assets/stats.js?v=2026112002"></script>
 <script src="../assets/ui.js?v=2026112401"></script>
-<script src="../assets/sos.js?v=2026113001"></script>
+<script src="../assets/sos.js?v=2026121401"></script>
 <script src="../assets/advanced.js?v=2026120201"></script>
 <script src="../assets/assist-map.js?v=2026111301"></script>
 <script>
@@ -682,7 +682,7 @@ async function loadTeamScheduleFull(teamId) {
             }
         }
 
-        // 相手の成績: 終わった試合は対戦当時（試合前）、これからの試合は今の成績（assets/sos.js）
+        // 試合ごとの相手の成績: 終わった試合は対戦当時（試合前）、これからの試合は今の成績。勝率のカードは両方とも今の成績（assets/sos.js）
         const sosGames = NBA.sos.games(data, teamId);
         const sosBy = Object.fromEntries(sosGames.map(x => [x.eventId, x]));
         const cur = NBA.sos.records(await NBA.api.standings().catch(() => null));
@@ -775,7 +775,7 @@ function renderTimeline(games, wrap, league) {
     };
 }
 
-/* ─── 日程の強さ: 相手の勝率（ここまで = 対戦当時、ここから = 今の成績）。.500 より上なら強い相手が多い ─── */
+/* ─── 日程の強さ: 相手の勝率（ここまで・ここからとも相手の今の成績）。.500 より上なら強い相手が多い ─── */
 function renderSos({ played, left }) {
     const el = document.getElementById('t-sos');
     const card = (k, x, sub, title, ja) => {
@@ -790,8 +790,8 @@ function renderSos({ played, left }) {
             <div class="t-sos-ax"><span>weaker</span><span>.500</span><span>tougher</span></div>
         </div>`;
     };
-    el.innerHTML = card('Opp Win% · Played', played, `${played.n} games · record at game time<br>excl. games vs this team`,
-            `Opponents' combined record before each game: ${played.w}-${played.l}`, 'ここまでの相手の勝率（対戦当時の成績を足したもの。このチームとの対戦分は除く）')
+    el.innerHTML = card('Opp Win% · Played', played, `${played.n} games · current records<br>excl. games vs this team`,
+            `Opponents faced, combined current record: ${played.w}-${played.l}`, 'ここまでの相手の勝率（今の成績を足したもの。このチームとの対戦分は除く）')
         + card('Opp Win% · Remaining', left, `${left.n} games · current records<br>excl. games vs this team`,
             `Remaining opponents' combined current record: ${left.w}-${left.l}`, 'ここからの相手の勝率（今の成績を足したもの。このチームとの対戦分は除く）');
     el.hidden = false;

@@ -233,7 +233,7 @@
 
         </div><!-- /standings-lottery-wrap -->
 
-        <!-- Strength of Schedule: 相手の勝率のランキング（ここまで = 対戦当時の成績、ここから = 今の成績） -->
+        <!-- Strength of Schedule: 相手の勝率のランキング（ここまで・ここからとも相手の今の成績） -->
         <div class="sos-section" id="sos">
             <div class="section-header"><h2>Strength of Schedule</h2></div>
             <div class="conf-tabs" id="sos-sort">
@@ -241,14 +241,14 @@
                 <button class="conf-btn" data-k="left">Remaining</button>
             </div>
             <div class="sos-wrap" id="sos-list"><div class="msg">Loading<span class="spinner"></span></div></div>
-            <p class="sos-note"><span data-ja="相手の勝率。Played は対戦当時（試合前）の相手の成績、Remaining は残りの相手の今の成績を、勝ち・負けを全部足してから勝率にしたもの（このチームとの対戦分と、相手が 0-0 の試合は除く）。.500 より上ほど強い相手が多い。順位表の SOS は残りの相手の NET の平均。">Opponents' win%. Played uses each opponent's record before the game; Remaining uses remaining opponents' current records. Wins and losses are summed before dividing (games vs this team and vs 0-0 opponents excluded). Above .500 = tougher. The SOS column in the standings is remaining opponents' average NET.</span></p>
+            <p class="sos-note"><span data-ja="相手の勝率。Played はここまでの相手、Remaining は残りの相手の今の成績を、勝ち・負けを全部足してから勝率にしたもの（このチームとの対戦分と、相手が 0-0 の試合は除く）。.500 より上ほど強い相手が多い。順位表の SOS は残りの相手の NET の平均。">Opponents' win%. Played (opponents faced) and Remaining (opponents left) both use opponents' current records. Wins and losses are summed before dividing (games vs this team and vs 0-0 opponents excluded). Above .500 = tougher. The SOS column in the standings is remaining opponents' average NET.</span></p>
         </div>
 
 </div><!-- /main-wrap -->
 
 <script src="../assets/api.js?v=2026112401"></script>
 <script src="../assets/teams.js?v=2026111301"></script>
-<script src="../assets/sos.js?v=2026113001"></script>
+<script src="../assets/sos.js?v=2026121401"></script>
 <script src="../assets/ui.js?v=2026112401"></script>
 <script>
 const rankMap = {};
