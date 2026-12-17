@@ -59,6 +59,7 @@
         .league-table .pos { color: var(--pos); }
         .lt-conf { font-size: 10px; color: var(--muted); font-weight: 600; margin-left: 2px; }
         .lt-glossary { display: grid; gap: 8px; margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-dim); max-width: 90ch; }
+        .lt-glossary[hidden] { display: none; }
         .lt-glossary dt { display: inline; font-weight: 700; color: var(--text); margin-right: 6px; }
         .lt-glossary dd { display: inline; margin: 0; }
         .lt-glossary sup { font-size: 9px; }
@@ -109,6 +110,7 @@
                     <div class="sl-exp" id="view-filter">
                         <button class="sl-exp-btn active" data-view="basic">Basic</button>
                         <button class="sl-exp-btn" data-view="eff">Efficiency</button>
+                        <button class="sl-exp-btn" data-view="pos">Possession</button>
                     </div>
                 </div>
                 <div class="lt-note"><span data-ja="列見出しをクリックで並び替え（もう一度で逆順）・1試合平均">Click a header to sort (again to reverse). Per game.</span></div>
@@ -121,6 +123,12 @@
                 <div><dt>ORtg / DRtg / NET・PACE</dt><dd><span data-ja="100ポゼッション（攻撃の回数）あたりの得点・失点・その差と、1試合のポゼッション数。">ORtg / DRtg / NET = pts scored / allowed / diff per 100 poss. PACE = poss. per game.</span><br><span data-ja="試合のテンポの違いをならして攻守の強さを比べられます。">Compares offense and defense with game tempo evened out.</span><br><span data-ja="ポゼッションは ESPN の推定値です。">Possessions are ESPN estimates.</span></dd></div>
                 <div><dt>TS% / eFG%</dt><dd><span data-ja="TS% は FT も含めたシュートの効率。eFG% は 3P を1.5本分に数えた FG%。">TS% = shooting efficiency incl. FT. eFG% = FG% with a 3 counted as 1.5.</span></dd></div>
                 <div><dt>TOV% / ORB%</dt><dd><span data-ja="TOV% は攻撃のうちターンオーバーで終わった割合（低いほど良い）。ORB% は取れるオフェンスリバウンドのうち取った割合。">TOV% = share of plays ending in a turnover (lower is better). ORB% = share of available offensive rebounds grabbed.</span></dd></div>
+            </dl>
+            <!-- 表の指標の説明（Possession のときだけ） -->
+            <dl class="lt-glossary" id="lt-glossary-pos" hidden>
+                <div><dt>CHANCES ±</dt><dd><span data-ja="シュート機会（FGA + 0.44 × FTA）の、相手との差。">Shot chances (FGA + 0.44 × FTA) vs. opponents.</span><br><span data-ja="攻撃は交互なので、ポゼッション数ではなく「何本多く打てたか」で比べます。">Teams alternate possessions, so this compares how many more shots a team gets.</span></dd></div>
+                <div><dt>OREB ± / TO ±</dt><dd><span data-ja="オフェンスリバウンドとターンオーバーの、相手との差。TO はマイナスが良い（相手より少ない）。">Offensive rebounds and turnovers vs. opponents. For TO, minus is better (fewer than opponents).</span><br><span data-ja="TO は選手の TO だけで、24秒などのチームの TO は含みません（試合ページの TO は含みます）。">TO counts player turnovers only, not team turnovers such as shot-clock violations (the game page includes them).</span></dd></div>
+                <div><dt>DIFF = VOLUME + EFFICIENCY</dt><dd><span data-ja="1試合の得失点差を、シュート機会の差による分（VOLUME）と、1機会あたりの得点の差による分（EFFICIENCY）に分けたもの。">Point diff per game, split into the part from shot chances (VOLUME) and the part from points per chance (EFFICIENCY).</span><br><span data-ja="GP の試合までの集計です。ESPN の反映が順位表より遅れると、Basic の DIFF と少し違うことがあります。">Covers the games in GP. Can differ slightly from DIFF in Basic when ESPN's stats lag behind the standings.</span></dd></div>
             </dl>
         </div>
 
@@ -202,21 +210,58 @@
 <script src="../assets/advanced.js?v=2026120201"></script>
 <script>
 /* ═══════════════════════════════════════════════
-   Teams タブ: リーグ全体のスタッツ表（Basic / Efficiency）
+   Teams タブ: リーグ全体のスタッツ表（Basic / Efficiency / Possession）
    ═══════════════════════════════════════════════ */
+let statsYear = null;   // 表に出しているシーズン
 let teams = [];   // [{ id, abbr, name, location, nickname, logo, conf, w, l, ... }]
 
 // standings から成績・得失点、core API からスタッツ（assets/teams.js。どちらも共通キャッシュ）
 async function loadTeams() {
     const lg = await NBA.teams.leagueStats();
     teams = lg.teams;
+    statsYear = lg.year;
     document.getElementById('season-badge').outerHTML = NBA.ui.src.live(`ESPN · ${lg.year - 1}-${String(lg.year).slice(2)} Regular Season`);
+}
+
+/* ── Possession（シュート機会の、相手との差）: ESPN の byteam は自チームと相手の合計を1回の取得で返す。
+   開いたときだけ取得し、teams の各行に pb… を足す。考え方は試合ページの possessionBattleHTML と同じ。
+   ・機会 = FGA + 0.44×FTA。量 = 機会の差 × 両者の平均の効率、質 = 得失点差 − 量
+   ・TO は選手の TO の合計（この API に相手のチームの TO がないため） ── */
+let possPromise = null, possReady = false;
+function loadPossession() {
+    return possPromise ||= (async () => {
+        const url = `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byteam?region=us&lang=en&season=${statsYear}&seasontype=2&limit=30`;
+        // 値の並びの名前は上の階層の categories にある。使う部分だけ保存する
+        const d = await NBA.api.json(url, { ttl: NBA.api.HOUR, trim: x => ({
+            names: (x.categories || []).filter(c => c.names).map(c => [c.name, c.names]),
+            teams: (x.teams || []).map(t => ({ id: t.team.id, cats: t.categories.map(c => ({ name: c.name, splitId: c.splitId, values: c.values })) })),
+        }) });
+        const names = Object.fromEntries(d.names), r1 = v => Math.round(v * 10) / 10;
+        let n = 0;
+        d.teams.forEach(x => {
+            const t = teams.find(y => y.id === String(x.id));
+            // splitId: 0 = 自チーム / 900 = 相手
+            const side = id => { const m = {}; x.cats.filter(c => String(c.splitId) === id).forEach(c => (names[c.name] || []).forEach((k, i) => { m[k] = c.values?.[i]; })); return m; };
+            const o = side('0'), p = side('900'), g = o.gamesPlayed;
+            const co = o.fieldGoalsAttempted + 0.44 * o.freeThrowsAttempted, cp = p.fieldGoalsAttempted + 0.44 * p.freeThrowsAttempted;
+            if (!t || !(g > 0) || !(co > 0) || !(cp > 0)) return;
+            const diff = r1((o.points - p.points) / g), vol = r1((co - cp) * (o.points / co + p.points / cp) / 2 / g);
+            // 質は丸めた値の引き算にして、表の上で DIFF = VOLUME + EFFICIENCY が必ず合うようにする
+            Object.assign(t, { pbCh: (co - cp) / g, pbOreb: (o.offensiveRebounds - p.offensiveRebounds) / g, pbTo: (o.turnovers - p.turnovers) / g,
+                pbDiff: diff, pbVol: vol, pbEff: r1(diff - vol) });
+            n++;
+        });
+        if (!n) throw new Error('no possession data');
+        possReady = true;
+    })().catch(e => { possPromise = null; throw e; });
 }
 
 /* ── スタッツ表 ── */
 const f1 = v => v == null || isNaN(v) ? '-' : v.toFixed(1);
 const f2 = v => v == null || isNaN(v) ? '-' : v.toFixed(2);
 const sgnCell = v => v == null || isNaN(v) ? '-' : `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}</span>`;
+// 相手との差のうち、マイナスが良いもの（TO）
+const sgnLow = v => v == null || isNaN(v) ? '-' : `<span class="${v < 0 ? 'pos' : v > 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}</span>`;
 // 数字の列。g: グループの最初の列（左に区切りの線）
 const num = (key, label, { fmt = f1, asc = false, g = false, title } = {}) => ({ key, label, get: t => t[key], fmt: t => fmt(t[key]), asc, cls: g ? 'g1' : '', title });
 const LEAD_COLS = [
@@ -240,19 +285,40 @@ const VIEW_COLS = {
         num('ortg', 'ORtg', { g: true }), num('drtg', 'DRtg', { asc: true }), num('net', 'NET', { fmt: sgnCell }), num('pace', 'PACE'),
         num('ts', 'TS%', { g: true }), num('efg', 'eFG%'), num('tovPct', 'TOV%', { asc: true }), num('orbPct', 'ORB%'), num('astTo', 'AST/TO', { fmt: f2 }),
     ],
+    pos: [
+        num('pbCh', 'CHANCES ±', { g: true, fmt: sgnCell, title: 'Shot chances (FGA + 0.44 × FTA) vs. opponents, per game\nシュート機会の、相手との差（1試合平均）' }),
+        num('pbOreb', 'OREB ±', { fmt: sgnCell, title: 'Offensive rebounds vs. opponents, per game\nオフェンスリバウンドの、相手との差' }),
+        num('pbTo', 'TO ±', { fmt: sgnLow, asc: true, title: 'Turnovers vs. opponents, per game (minus is better)\nターンオーバーの、相手との差（マイナスが良い）' }),
+        num('pbDiff', 'DIFF', { g: true, fmt: sgnCell, title: 'Point diff per game = VOLUME + EFFICIENCY\n1試合の得失点差' }),
+        num('pbVol', 'VOLUME', { fmt: sgnCell, title: 'Part of DIFF from shot chances\n得失点差のうち、シュート機会の差による分' }),
+        num('pbEff', 'EFFICIENCY', { fmt: sgnCell, title: 'Part of DIFF from points per chance\n得失点差のうち、1機会あたりの得点の差による分' }),
+    ],
 };
 let confFilter = NBA.url.get('conf') || 'all';
-let view = NBA.url.get('view') === 'eff' ? 'eff' : 'basic';
+let view = ['eff', 'pos'].includes(NBA.url.get('view')) ? NBA.url.get('view') : 'basic';
 let table = null;
 const shownTeams = () => confFilter === 'all' ? teams : teams.filter(t => t.conf === confFilter);
 
 function renderLeagueTable() {
     const wrap = document.getElementById('league-wrap');
+    document.getElementById('lt-glossary').hidden = view !== 'eff';
+    document.getElementById('lt-glossary-pos').hidden = view !== 'pos';
+    if (view === 'pos' && !possReady) {
+        table = null;
+        wrap.innerHTML = '<div class="msg">Loading<span class="spinner"></span></div>';
+        // 読み込み中に別の表示へ切り替えていたら何もしない
+        loadPossession().then(() => { if (view === 'pos') renderLeagueTable(); }, e => {
+            console.error('possession:', e);
+            if (view === 'pos') wrap.innerHTML = '<div class="msg error">Failed to load possession data</div>';
+        });
+        return;
+    }
     const cols = [...LEAD_COLS, ...VIEW_COLS[view]];
     const sortParam = NBA.url.get('sort');   // 例: ppg / -opp（- は小さい順）
-    const initKey = sortParam?.replace(/^-/, '') || 'pct';
-    // 今の表示にない列で並んでいたら PCT に戻す
-    const col0 = cols.find(c => c.key === initKey) || cols.find(c => c.key === 'pct');
+    const defKey = view === 'pos' ? 'pbCh' : 'pct';
+    const initKey = sortParam?.replace(/^-/, '') || defKey;
+    // 今の表示にない列で並んでいたら初期の列（PCT。Possession は CHANCES）に戻す
+    const col0 = cols.find(c => c.key === initKey) || cols.find(c => c.key === defKey);
     const keepSort = sortParam && col0.key === initKey;
     wrap.innerHTML = '<table class="league-table"><thead></thead><tbody></tbody></table>';
     table = NBA.ui.sortable(wrap, {
@@ -266,7 +332,6 @@ function renderLeagueTable() {
                 : `<td class="${c.cls || ''} ${col?.key === c.key ? 'sorted-col' : ''}">${c.fmt(t)}</td>`).join('')}
         </tr>`,
     });
-    document.getElementById('lt-glossary').hidden = view !== 'eff';
 }
 
 document.querySelectorAll('#conf-filter button').forEach(b => {
