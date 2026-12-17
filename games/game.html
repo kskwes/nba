@@ -533,7 +533,8 @@ const TEAM_STATS = [
         { label: 'AST', type: 'split', num: m => m.n('assists') },
         { label: 'STL', type: 'split', num: m => m.n('steals') },
         { label: 'BLK', type: 'split', num: m => m.n('blocks') },
-        { label: 'TO',  type: 'split', num: m => m.n('turnovers'), lowerBetter: true },
+        // TO は Possession Battle に出す。そちらを出せないときだけここに出す
+        { label: 'TO',  type: 'split', num: m => m.n('turnovers'), has: m => !m.pb, lowerBetter: true },
         { label: 'PF',  type: 'split', num: m => m.n('fouls'), lowerBetter: true },
     ]],
     ['Scoring', '', [
@@ -574,9 +575,10 @@ function boxTeamStats(awayTeam, homeTeam) {
     const plays = game?.data?.plays;
     const split = plays?.length ? halfCourtSplit(plays, id => id === game.away.team.id ? 'a' : id === game.home.team.id ? 'h' : undefined) : null;
     const hcPts = teamId => split ? split[teamId === game.away.team.id ? 'a' : 'h'].hc[1] : null;
+    const pb = game?.data ? possessionBattleHTML() : '';
     const acc = t => {
         const v = name => t.statistics.find(x => x.name === name)?.displayValue ?? '';
-        return { v, n: name => parseFloat(v(name)) || 0, bench: benchPts(t.team?.id), hc: hcPts(t.team?.id) };
+        return { v, n: name => parseFloat(v(name)) || 0, bench: benchPts(t.team?.id), hc: hcPts(t.team?.id), pb: !!pb };
     };
     const A = acc(awayTeam), H = acc(homeTeam);
     const abA = normAbbr(awayTeam.team?.abbreviation || ''), abH = normAbbr(homeTeam.team?.abbreviation || '');
@@ -611,7 +613,7 @@ function boxTeamStats(awayTeam, homeTeam) {
 
     return `<div class="ts-legend">
         <span><i class="ts-sw a"></i>${abA}</span><span>${abH}<i class="ts-sw h"></i></span>
-    </div>${leadingPlayersHTML(awayTeam?.team?.id, homeTeam?.team?.id)}${game?.data ? fourFactorsHTML() : ''}${groups}`;
+    </div>${leadingPlayersHTML(awayTeam?.team?.id, homeTeam?.team?.id)}${game?.data ? fourFactorsHTML() : ''}${pb}${groups}`;
 }
 
 // Leading Players: 両チームの PTS / REB / AST の最多の選手（ボックススコアから。同じ数字なら出場時間の長い選手）
@@ -2298,6 +2300,14 @@ function clutchQuietHTML(c, rows) {
     return foldHTML('clutch-quiet', `Played in clutch, no stats · ${quiet.length} player${quiet.length === 1 ? '' : 's'}`, `<div class="fold-names">${names}</div>`);
 }
 
+// チームの TO（24秒などのチームの TO も込み = ESPN の totalTurnovers）。なければ選手の TO の合計。
+// Teams ページの TOV%（ESPN の turnoverRatio）も込みなので、Four Factors と Possession Battle はこれにそろえる
+function teamTO(t, box) {
+    const st = (game.data.boxscore?.teams || []).find(x => x.team?.id === t.team.id)?.statistics || [];
+    const v = parseFloat(st.find(x => x.name === 'totalTurnovers')?.displayValue);
+    return Number.isFinite(v) ? v : box.to;
+}
+
 /* ── Four Factors（Team Stats の上部） ──
    ORtg のポゼッションは play-by-play から実際に数えた回数（assets/stats.js の countPossessions）。
    play-by-play がなければ推定式 FGA + 0.44×FTA − OREB + TO */
@@ -2307,11 +2317,11 @@ function fourFactorsHTML() {
     const A = tot('a'), H = tot('h');
     if (!A?.fga || !H?.fga) return '';
     const { a: PA, h: PH, counted } = possOf();
-    const f = (m, o, poss) => ({
-        efg: 100 * (m.fgm + 0.5 * m.tpm) / m.fga, tov: 100 * m.to / (m.fga + 0.44 * m.fta + m.to),
+    const f = (m, o, poss, to) => ({
+        efg: 100 * (m.fgm + 0.5 * m.tpm) / m.fga, tov: 100 * to / (m.fga + 0.44 * m.fta + to),
         orb: 100 * m.oreb / ((m.oreb + o.dreb) || 1), ftr: 100 * m.ftm / m.fga, ortg: 100 * m.pts / poss,
     });
-    const a = f(A, H, PA), h = f(H, A, PH);
+    const a = f(A, H, PA, teamTO(game.away, A)), h = f(H, A, PH, teamTO(game.home, H));
     const row = (k, label, sub, lower) => {
         const va = a[k], vh = h[k], la = lower ? va < vh : va > vh, lh = lower ? vh < va : vh > va;
         return `<div class="ts-row"><div class="ts-head">
@@ -2320,9 +2330,59 @@ function fourFactorsHTML() {
         </div>${tsCmpBar(va, vh, la, lh)}</div>`;
     };
     return `<div class="ts-group">Four Factors <small>Poss. ${Math.round(PA)} / ${Math.round(PH)}${counted ? '' : ' (est.)'}</small></div>
-        ${row('efg', 'eFG%', 'Shot quality', false)}${row('tov', 'TOV%', 'TO per 100 plays', true)}
+        ${row('efg', 'eFG%', 'Shot quality', false)}${row('tov', 'TOV%', 'TO per 100 plays, incl. team TO', true)}
         ${row('orb', 'ORB%', 'Share of OREB', false)}${row('ftr', 'FT Rate', 'FTM ÷ FGA', false)}
         ${row('ortg', 'ORtg', 'Points per 100 poss.', false)}`;
+}
+
+/* ── Possession Battle（Four Factors の下）: どちらが多くシュート機会を作ったか ──
+   攻撃は交互なのでポゼッション数では差が出ない。機会 = FGA + 0.44×FTA で比べ、増減の元の OREB・TO を並べる。
+   OREB と TO の差を足しても機会の差とは一致しない（0.44 が近似のため）ので、足し算の形では見せない。
+   TO は Four Factors の TOV% と同じ teamTO（チームの TO 込み） */
+function possessionBattleHTML() {
+    const { data, away, home } = game;
+    const box = t => { const x = (data.boxscore?.players || []).find(x => x.team?.id === t.team.id); return x ? teamBoxTotals(x) : null; };
+    const A = box(away), H = box(home);
+    if (!A?.fga || !H?.fga) return '';
+    const ab = anAbbr(), cA = A.fga + 0.44 * A.fta, cH = H.fga + 0.44 * H.fta, d = cA - cH;
+    const row = (label, sub, a, h, { lower = false, f = String, diff = false } = {}) => {
+        const la = lower ? a < h : a > h, lh = lower ? h < a : h > a;
+        const gap = diff ? `<small>+${Math.abs(a - h).toFixed(1)}</small>` : '';
+        return `<div class="ts-row"><div class="ts-head">
+            <span class="ts-val ${la ? 'lead' : ''}">${f(a)}${la ? gap : ''}</span><span class="ts-lbl">${label}<small class="an-sub">${sub}</small></span>
+            <span class="ts-val right ${lh ? 'lead' : ''}">${lh ? gap : ''}${f(h)}</span>
+        </div>${tsCmpBar(a, h, la, lh)}</div>`;
+    };
+    const sc = secondChancePts();
+    // 点差の内訳（リードしている側から見る。同点ならアウェイ）: 量 = 機会の差 × 平均の効率、質 = 残り（効率の差 × 平均の機会）。
+    // 足すと点差に一致する
+    const m = A.pts - H.pts, sign = m < 0 ? -1 : 1, T = sign > 0 ? ab.a : ab.h;
+    const vol = Math.round(10 * sign * d * (A.pts / cA + H.pts / cH) / 2) / 10, eff = Math.abs(m) - vol;
+    const pm = x => `${x < -0.05 ? '−' : '+'}${Math.abs(x).toFixed(1)}`;
+    const mg = m ? `+${Math.abs(m)}` : '±0';
+    return `<div class="ts-group">Possession Battle</div>
+        ${row('Shot Chances', 'FGA + 0.44 × FTA', cA, cH, { f: v => v.toFixed(1), diff: true })}
+        ${row('OREB', 'Extra chances', A.oreb, H.oreb)}
+        ${row('TO', 'Lost chances, incl. team TO', teamTO(away, A), teamTO(home, H), { lower: true })}
+        ${sc ? row('2nd Chance Pts', 'After an OREB', sc.a, sc.h) : ''}
+        <div class="rt-hint"><span data-ja="${T} の点差 ${mg} = 量 ${pm(vol)}（シュート機会の差） / 質 ${pm(eff)}（1機会あたりの得点の差）">${T} margin ${mg} = volume ${pm(vol)} (more or fewer chances) / efficiency ${pm(eff)} (points per chance)</span></div>`;
+}
+
+// オフェンスリバウンドの後、同じポゼッションのうちに取った得点。play-by-play がなければ null
+function secondChancePts() {
+    const plays = game.data.plays;
+    if (!plays?.length) return null;
+    const side = { [game.away.team.id]: 'a', [game.home.team.id]: 'h' };
+    const ends = new Set(countPossessions(plays, id => side[id]).ends.map(e => e.i));
+    const out = { a: 0, h: 0 };
+    let got = {};
+    plays.forEach((x, i) => {
+        const s = side[x.team?.id];
+        if (s && x.type?.text === 'Offensive Rebound') got[s] = true;
+        if (s && x.scoringPlay && got[s]) out[s] += x.scoreValue || 0;
+        if (ends.has(i)) got = {};
+    });
+    return out;
 }
 
 // 両チームのポゼッション数（Four Factors と Summary で共通）。play-by-play から数えた回数、なければ推定式。
